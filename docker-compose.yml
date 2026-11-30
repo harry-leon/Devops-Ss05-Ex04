@@ -1,0 +1,137 @@
+version: '3.8'
+
+services:
+  # =========================================================================
+  # DATABASE SERVICE: PostgreSQL 15 Engine
+  # =========================================================================
+  quickbite-db:
+    image: postgres:15-alpine
+    container_name: quickbite-db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: secret_password
+      POSTGRES_MULTIPLE_DATABASES: quickbite_user_db,quickbite_restaurant_db,quickbite_order_db,quickbite_delivery_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh:ro
+    networks:
+      - quickbite-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # =========================================================================
+  # BACKEND SERVICE 1: User Service (Users, Addresses, Wallets)
+  # =========================================================================
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: quickbite-user-service
+    restart: on-failure
+    depends_on:
+      quickbite-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://quickbite-db:5432/quickbite_user_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: secret_password
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_SHOW_SQL: "true"
+      SPRING_JPA_PROPERTIES_HIBERNATE_FORMAT_SQL: "true"
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.PostgreSQLDialect
+      SERVER_PORT: 8081
+    ports:
+      - "8081:8081"
+    networks:
+      - quickbite-network
+
+  # =========================================================================
+  # BACKEND SERVICE 2: Restaurant Service (Restaurants, Menu Items)
+  # =========================================================================
+  restaurant-service:
+    build:
+      context: ./restaurant-service
+      dockerfile: Dockerfile
+    container_name: quickbite-restaurant-service
+    restart: on-failure
+    depends_on:
+      quickbite-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://quickbite-db:5432/quickbite_restaurant_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: secret_password
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_SHOW_SQL: "true"
+      SERVER_PORT: 8082
+    ports:
+      - "8082:8082"
+    networks:
+      - quickbite-network
+
+  # =========================================================================
+  # BACKEND SERVICE 3: Order Service (Orders, Order Items)
+  # =========================================================================
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile
+    container_name: quickbite-order-service
+    restart: on-failure
+    depends_on:
+      quickbite-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://quickbite-db:5432/quickbite_order_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: secret_password
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_SHOW_SQL: "true"
+      SERVER_PORT: 8083
+    ports:
+      - "8083:8083"
+    networks:
+      - quickbite-network
+
+  # =========================================================================
+  # BACKEND SERVICE 4: Delivery Service (Deliveries, Tracking)
+  # =========================================================================
+  delivery-service:
+    build:
+      context: ./delivery-service
+      dockerfile: Dockerfile
+    container_name: quickbite-delivery-service
+    restart: on-failure
+    depends_on:
+      quickbite-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://quickbite-db:5432/quickbite_delivery_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: secret_password
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_SHOW_SQL: "true"
+      SERVER_PORT: 8084
+    ports:
+      - "8084:8084"
+    networks:
+      - quickbite-network
+
+# =========================================================================
+# NETWORKS & VOLUMES SPECIFICATION
+# =========================================================================
+networks:
+  quickbite-network:
+    name: quickbite-network
+    driver: bridge
+
+volumes:
+  pgdata:
+    name: quickbite_pgdata
+    driver: local
